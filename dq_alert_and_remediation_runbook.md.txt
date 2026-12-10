@@ -1,0 +1,25 @@
+# Data Quality Alert & Remediation Runbook
+
+## 1. Watchdog Detection & Routing Flow
+
+```mermaid
+flowchart TD
+    A[Scheduled or Event-Driven Data Batch Arrives] --> B[Run SQL & Schema Checks: Uniqueness, Nulls, Domain, Range, Freshness]
+    B --> C{Any P1 / P2 Anomaly or Pass Rate < 95%?}
+    C -->|No - >= 95% Clean & No Critical Flags| D[Promote Batch to BI / CRM / AI Consumers & Log Run]
+    C -->|Yes - P1 Critical or Pass Rate < 80%| E[Quarantine Bad Batch / Block Downstream Sync + Page P1 Owner]
+    C -->|Yes - P2 Warning / Pass Rate 80-94.9%| F[Flag Affected Records + Notify Data/Ops Owner]
+    E --> G[Diagnose Root Cause: Source Bug, Schema Drift, Dup Retry, or Clock/Timezone Issue]
+    F --> G
+    G --> H[Apply Fix: Deduplicate, Backfill, Remap Field, or Fix Upstream Producer]
+    H --> I[Re-Run DQ Checks & Document Root Cause + Prevention Action]
+```
+
+## 2. Triage & Remediation Playbook by Issue Type
+- **Duplicate Keys (`TXN-1002` pattern):** Check upstream retry or webhook replay logs, deduplicate on `record_id` keeping the canonical event, and add idempotency checks where needed.
+- **Invalid Sign / Currency / Domain (`TXN-1003`, `TXN-1005` pattern):** Quarantine invalid rows so negative settled amounts or unrecognized currencies do not skew revenue or yield metrics; verify whether the event is a refund/reversal or a bad payload.
+- **Missing Required Fields (`TXN-1004`, `TXN-1006` pattern):** Route records missing `account_id` or `owner_team` to a dead-letter/remediation queue and notify the owning team (`ai_ops`, `rev_ops`, or ingestion owner).
+- **Future or Stale Timestamps (`TXN-1006` pattern):** Check producer clock/timezone formatting and backfill corrected timestamps once verified.
+
+## 3. Post-Check Verification
+- Confirm the re-run of `dq_checks.sql` reaches `>= 95%` pass rate with zero unresolved P1 issues before closing the incident ticket.

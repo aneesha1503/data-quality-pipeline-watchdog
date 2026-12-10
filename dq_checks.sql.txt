@@ -1,0 +1,52 @@
+-- Data Quality Audit Queries for operational_transactions
+
+-- 1. Duplicate record_id check
+SELECT record_id, COUNT(*) AS occurrence_count
+FROM operational_transactions
+GROUP BY record_id
+HAVING COUNT(*) > 1;
+
+-- 2. Missing / blank required fields check
+SELECT *
+FROM operational_transactions
+WHERE record_id IS NULL OR TRIM(record_id) = ''
+   OR event_timestamp IS NULL OR TRIM(event_timestamp) = ''
+   OR account_id IS NULL OR TRIM(account_id) = ''
+   OR owner_team IS NULL OR TRIM(owner_team) = '';
+
+-- 3. Negative amount & invalid currency check
+SELECT *
+FROM operational_transactions
+WHERE amount_usd < 0
+   OR currency NOT IN ('USD', 'AED', 'EUR', 'GBP');
+
+-- 4. Future timestamp check
+SELECT *
+FROM operational_transactions
+WHERE event_timestamp > '2026-12-10 23:59:59';
+
+-- 5. Summary pass/fail metrics
+SELECT
+    COUNT(*) AS total_records,
+    SUM(CASE
+        WHEN record_id IS NOT NULL AND TRIM(record_id) <> ''
+         AND account_id IS NOT NULL AND TRIM(account_id) <> ''
+         AND owner_team IS NOT NULL AND TRIM(owner_team) <> ''
+         AND amount_usd >= 0
+         AND currency IN ('USD', 'AED', 'EUR', 'GBP')
+         AND event_timestamp <= '2026-12-10 23:59:59'
+        THEN 1 ELSE 0
+    END) AS clean_records,
+    ROUND(
+        100.0 * SUM(CASE
+            WHEN record_id IS NOT NULL AND TRIM(record_id) <> ''
+             AND account_id IS NOT NULL AND TRIM(account_id) <> ''
+             AND owner_team IS NOT NULL AND TRIM(owner_team) <> ''
+             AND amount_usd >= 0
+             AND currency IN ('USD', 'AED', 'EUR', 'GBP')
+             AND event_timestamp <= '2026-12-10 23:59:59'
+            THEN 1 ELSE 0
+        END) / COUNT(*),
+        1
+    ) AS clean_pass_rate_pct
+FROM operational_transactions;

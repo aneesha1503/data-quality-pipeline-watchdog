@@ -1,0 +1,16 @@
+# Data Quality & Pipeline Anomaly Rules
+
+## 1. Purpose & Scope
+Defines automated checks and pass/fail thresholds for operational/transaction records before they feed BI dashboards, CRM/revenue reports, or AI/automation workflows.
+
+## 2. Core Data Quality Dimensions
+- **Uniqueness:** `record_id` must be unique with zero duplicate keys.
+- **Completeness (Not-Null):** `record_id`, `event_timestamp`, `account_id`, `amount_usd`, `currency`, `status`, and `owner_team` must be present and non-empty.
+- **Validity & Domain Integrity:** `currency` must belong to approved codes (`USD`, `AED`, `EUR`, `GBP`); `status` must be valid (`settled`, `pending`, `refunded`).
+- **Business & Range Rules:** Settled/pending transaction amounts (`amount_usd`) must be `>= 0` (no unexplained negative amounts).
+- **Timeliness / Freshness:** `event_timestamp` must not be in the future relative to ingestion time.
+
+## 3. Severity & Alert Thresholds
+- **P1 (Critical):** Any duplicate `record_id`, missing `account_id`, negative `amount_usd`, future timestamp, or overall pass rate `< 80%`.
+- **P2 (Warning):** Missing `owner_team`, non-standard `currency`, or overall pass rate between `80%` and `94.9%`.
+- **Healthy Target:** `>= 95%` clean records across critical and warning checks.
